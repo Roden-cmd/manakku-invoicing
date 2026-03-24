@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Manakku Garage — Invoicing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0F1117; --bg2: #080A0E; --card: #181B24; --card2: #1E2230;
+    --border: #2A2E3B; --accent: #D4A54A; --accent2: #B8892E;
+    --text: #E8E6E1; --dim: #8B8D95; --muted: #5A5C64; --danger: #C44;
+    --input-bg: #13151C; --white: #FFFFFF;
+    --mono: 'JetBrains Mono','SF Mono','Fira Code',monospace;
+    --sans: 'Outfit','DM Sans',-apple-system,BlinkMacSystemFont,sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; background: linear-gradient(175deg, var(--bg) 0%, var(--bg2) 60%, #0D0F14 100%);
+    color: var(--text); font-family: var(--sans); min-height: 100vh; -webkit-font-smoothing: antialiased; }
+  input[type=number]::-webkit-inner-spin-button,
+  input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type=number] { -moz-appearance: textfield; }
+  @keyframes fadeUp { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+  .fade { animation: fadeUp 0.25s ease; }
+
+  #app { max-width: 580px; margin: 0 auto; position: relative; overflow-x: hidden; }
+
+  /* Header */
+  .hdr { padding: 20px 16px 14px; border-bottom: 1px solid var(--border); display: flex;
+    align-items: center; justify-content: space-between; position: sticky; top: 0;
+    background: rgba(15,17,23,0.94); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); z-index: 100; }
+  .hdr-brand { font-family: var(--mono); font-size: 10px; letter-spacing: 3px; color: var(--accent); text-transform: uppercase; margin-bottom: 2px; }
+  .hdr-title { font-size: 21px; font-weight: 700; letter-spacing: -0.5px; }
+
+  /* Buttons */
+  .btn-accent { background: linear-gradient(135deg, var(--accent), var(--accent2)); border: none;
+    color: var(--bg); border-radius: 12px; padding: 10px 20px; font-size: 13px; font-family: var(--sans);
+    cursor: pointer; font-weight: 700; letter-spacing: 0.3px; transition: opacity 0.15s; }
+  .btn-accent:disabled { opacity: 0.5; cursor: wait; }
+  .btn-ghost { background: var(--card); border: 1px solid var(--border); color: var(--dim);
+    border-radius: 12px; padding: 10px 16px; font-size: 13px; font-family: var(--sans);
+    cursor: pointer; font-weight: 500; }
+  .btn-ghost:active, .btn-accent:active { transform: scale(0.97); }
+  .pill { background: none; border: 1px solid var(--border); color: var(--dim); border-radius: 8px;
+    padding: 5px 12px; font-size: 11px; cursor: pointer; font-family: var(--sans); font-weight: 500; }
+  .pill.danger { border-color: rgba(204,68,68,0.25); color: var(--danger); }
+
+  /* Cards */
+  .page { padding: 18px 16px; }
+  .card { background: var(--card); border-radius: 16px; padding: 18px; border: 1px solid var(--border); }
+  .section { margin-bottom: 18px; }
+  .section-title { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 8px; padding-left: 2px; }
+  .section-body { background: var(--card); border-radius: 16px; padding: 18px; border: 1px solid var(--border); }
+
+  /* Inputs */
+  .inp { width: 100%; background: var(--input-bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 12px; color: var(--text); font-size: 13px; font-family: var(--mono); outline: none; }
+  .inp:focus { border-color: var(--accent); }
+  .inp::placeholder { color: var(--muted); }
+  .field { margin-bottom: 10px; }
+  .field-label { font-size: 11px; color: var(--muted); margin-bottom: 4px; font-weight: 500; }
+
+  /* Toggle */
+  .toggle { width: 48px; height: 28px; border-radius: 14px; border: none; cursor: pointer;
+    position: relative; transition: background 0.2s; flex-shrink: 0; }
+  .toggle .knob { width: 22px; height: 22px; border-radius: 11px; background: #FFF;
+    position: absolute; top: 3px; transition: left 0.2s; box-shadow: 0 1px 4px rgba(0,0,0,0.3); }
+
+  /* Tags */
+  .tag { padding: 7px 14px; border-radius: 20px; font-size: 12px; border: 1px solid;
+    cursor: pointer; font-family: var(--sans); transition: all 0.15s; }
+  .tag.active { background: var(--accent); color: var(--bg); font-weight: 700; border-color: var(--accent); }
+  .tag:not(.active) { background: var(--card2); color: var(--dim); border-color: var(--border); }
+
+  /* Amount row */
+  .amt-row { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid #1E2230; }
+  .amt-row input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); cursor: pointer; flex-shrink: 0; }
+  .euro-wrap { position: relative; width: 110px; flex-shrink: 0; }
+  .euro-wrap .sign { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 13px; font-family: var(--mono); pointer-events: none; }
+  .euro-wrap .inp { padding-left: 24px; text-align: right; }
+
+  /* Totals */
+  .t-row { display: flex; justify-content: space-between; padding: 4px 0; font-size: 14px; }
+  .t-row .dim { color: var(--dim); }
+  .t-row .mono { font-family: var(--mono); }
+
+  /* Upload */
+  .upload-box { text-align: center; padding: 50px 20px; background: var(--card); border-radius: 20px;
+    border: 2px dashed var(--border); }
+
+  /* Add line */
+  .add-btn { background: none; border: 1px dashed var(--border); color: var(--muted); border-radius: 10px;
+    padding: 10px 0; width: 100%; font-size: 12px; cursor: pointer; font-family: var(--sans); margin-top: 12px; }
+
+  /* Invoice paper */
+  .paper { background: #FFF; color: #111; border-radius: 12px; padding: 32px 24px;
+    font-family: 'Times New Roman',Times,serif; font-size: 13px; line-height: 1.65;
+    box-shadow: 0 4px 30px rgba(0,0,0,0.4); }
+  .paper hr.thick { border: none; border-top: 2px solid #222; margin-bottom: 18px; }
+  .paper hr.thin { border: none; border-top: 1px solid #CCC; margin: 10px 0; }
+  .paper table { width: 100%; border-collapse: collapse; }
+  .paper td { padding: 4px 0; }
+  .paper .courier { font-family: 'Courier New',monospace; }
+  .paper .right { text-align: right; }
+
+  /* Responsive */
+  @media (max-width: 400px) {
+    .hdr { padding: 16px 12px 12px; }
+    .hdr-title { font-size: 18px; }
+    .page { padding: 14px 12px; }
+    .section-body, .card { padding: 14px; }
+    .paper { padding: 20px 16px; }
+    .euro-wrap { width: 95px; }
+  }
+
+  /* Empty state */
+  .empty { text-align: center; padding: 60px 20px; }
+  .empty .icon { font-size: 48px; margin-bottom: 16px; opacity: 0.25; }
+
+  /* Flex helpers */
+  .flex { display: flex; }
+  .gap6 { gap: 6px; }
+  .gap8 { gap: 8px; }
+  .gap10 { gap: 10px; }
+  .between { justify-content: space-between; }
+  .center { align-items: center; }
+  .wrap { flex-wrap: wrap; }
+  .col { flex-direction: column; }
+  .flex1 { flex: 1; }
+  .mb10 { margin-bottom: 10px; }
+  .mb18 { margin-bottom: 18px; }
+  .mb50 { margin-bottom: 50px; }
+  .mt12 { margin-top: 12px; }
+  .mt14 { margin-top: 14px; }
+  .w100 { width: 100%; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+// ══════════════════════════════════════════
+// STORAGE (localStorage for GitHub Pages)
+// ══════════════════════════════════════════
+const STORAGE_KEY = "manakku_invoices_v3";
+function loadInvoices() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; } catch { return []; }
+}
+function saveInvoices(arr) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(arr)); } catch(e) { console.error(e); }
+}
+
+// ══════════════════════════════════════════
+// PDF TEXT EXTRACTION
+// ══════════════════════════════════════════
+pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+async function pdfToText(file) {
+  const buf = await file.arrayBuffer();
+  const doc = await pdfjsLib.getDocument({data: buf}).promise;
+  let out = "";
+  for (let i = 1; i <= Math.min(doc.numPages, 4); i++) {
+    const pg = await doc.getPage(i);
+    const tc = await pg.getTextContent();
+    out += tc.items.map(x => x.str).join(" ") + "\n";
+  }
+  return out;
+}
+
+// ══════════════════════════════════════════
+// AUDATEX PARSER
+// ══════════════════════════════════════════
+function parseReport(raw) {
+  const t = raw.replace(/\r?\n/g, " ");
+  const g = (re) => { const m = t.match(re); return m ? m[1].trim() : ""; };
+
+  const claimNo = g(/Claim\s*Number[:\s]*([\w\/\-]+)/i);
+
+  let assessor = g(/Assessor[:\s]+([A-Z\s]+?)(?=\s+Inspection|\s+Repairer|\s+VAT)/i);
+  assessor = assessor.replace(/\s+/g, " ").trim();
+
+  // Owner — between "Owner" and "Mobile:"
+  let owner = g(/Owner\s+([A-Z\s]+?)(?:\s+Mobile)/i);
+  if (owner) {
+    // Fix pdf.js char splitting: collapse orphan short pieces
+    const words = owner.trim().split(/\s+/);
+    const fixed = []; let buf = "";
+    for (const w of words) {
+      if (w.length <= 2 && /^[A-Z]+$/.test(w)) { buf += w; }
+      else { if (buf) { fixed.push(buf); buf = ""; } fixed.push(w); }
+    }
+    if (buf) fixed.push(buf);
+    owner = fixed.join(" ");
+  }
+
+  const regNo = g(/Registration\s*No[:\s]*([A-Z0-9]+)/i);
+
+  // Vehicle from "Vehicle Details:" line first, fallback to Manufacturer + Model
+  let vehicle = g(/Vehicle\s*Details[:\s]*([A-Z0-9\s]+?)(?=\s*Accident|\s*$)/i);
+  if (!vehicle) {
+    const mfg = g(/Manufacturer[:\s]*([A-Z]+)\s+(?:MANUAL|AUTO)/i);
+    const mdl = g(/Model[:\s]*([A-Z0-9\s]+?)(?=\s+VIN|\s+Calculation)/i);
+    vehicle = [mfg, mdl].filter(Boolean).join(" ");
+  }
+  vehicle = vehicle.replace(/\s+/g, " ").trim();
+
+  // Insurance detect
+  let insuranceKey = "";
+  if (/Thomas\s*Smith/i.test(t)) insuranceKey = "thomas_smith";
+  else if (/GasanMamo/i.test(t)) insuranceKey = "gasanmamo";
+  else if (/Mapfre/i.test(t)) insuranceKey = "mapfre";
+  else if (/Atlas/i.test(t)) insuranceKey = "atlas";
+
+  // Amounts from TOTAL COSTS summary section
+  const amt = (re) => { const m = t.match(re); return m ? parseFloat(m[1].replace(/,/g,"")) || 0 : 0; };
+
+  // "Total Panel/Mechanical €175.00" or "Total Panel / Mechanical Labour 7.00 HRS €175.00"
+  const panelMech = amt(/Total\s+Panel\s*\/?\s*Mechanical(?:\s+Labour)?[^€]*€\s*([\d,.]+)/i);
+
+  // "Total Paintwork €172.50" from summary (NOT "Total Paintwork Labour")
+  let paintwork = amt(/Total\s+Paintwork\s+€\s*([\d,.]+)/i);
+  if (!paintwork) paintwork = amt(/Total\s+Paintwork(?!\s+Labour)[^€]*€\s*([\d,.]+)/i);
+  if (!paintwork) paintwork = amt(/Total\s+Paintwork\s+Labour[^€]*€\s*([\d,.]+)/i);
+
+  // "Total Paint/Material Costs €86.94" or "Total Paint And Material Cost €86.94"
+  let paintMat = amt(/Total\s+Paint\s*\/\s*Material\s*(?:Costs)?[^€]*€\s*([\d,.]+)/i);
+  if (!paintMat) paintMat = amt(/Total\s+Paint\s+And\s+Material\s+Cost[^€]*€\s*([\d,.]+)/i);
+
+  return { claimNo, assessor, owner, regNo, vehicle, insuranceKey,
+    panelMech, paintwork, paintMat };
+}
+
+// ══════════════════════════════════════════
+// PDF DOWNLOAD (jsPDF)
+// ══════════════════════════════════════════
+function downloadPDF(data, garage) {
+  const {jsPDF} = window.jspdf;
+  const doc = new jsPDF({unit:"mm", format:"a4"});
+  const W = 210; let y = 18; const lm = 22; const rm = W - 22;
+
+  const c = (txt, sz, bold) => {
+    doc.setFontSize(sz); doc.setFont("times", bold?"bold":"normal");
+    doc.text(txt, W/2, y, {align:"center"}); y += sz * 0.45;
+  };
+  const row = (l, r, sz=11, bold=false) => {
+    doc.setFontSize(sz); doc.setFont("times", bold?"bold":"normal");
+    doc.text(l, lm, y); doc.text(r, rm, y, {align:"right"}); y += sz * 0.42;
+  };
+  const ln = (thick) => { doc.setLineWidth(thick?0.7:0.3); doc.line(lm,y,rm,y); y+=3; };
+
+  c(garage.name, 15, true); c(garage.garage, 13, true);
+  c(garage.street, 10); c(garage.locality, 10); y+=1;
+  c("Mobile No: "+garage.mobile+"    |    VAT NO: "+garage.vat, 9);
+  c("E-mail: "+garage.email, 9); y+=2; ln(true);
+
+  doc.setFontSize(11); doc.setFont("times","bold");
+  doc.text(data.insurance.name, lm, y); y+=5;
+  doc.setFont("times","normal"); doc.setFontSize(10);
+  data.insurance.lines.forEach(l => { if(l){doc.text(l,lm,y);y+=4;} }); y+=4;
+
+  const dets = [["Owners Name",data.owner],["Vehicle Details",data.vehicle],
+    ["Reg. No.",data.regNo],["Inspecting Engineer",data.assessor],
+    ["Claim No.",data.claimNo],
+    ["Is owner VAT registered", data.ownerVatReg ? "VAT NO. "+(data.ownerVatNo||"") : "NON"]];
+  doc.setFontSize(11);
+  dets.forEach(([l,v]) => {
+    doc.setFont("times","bold"); doc.text(l,lm,y);
+    doc.setFont("times","normal"); doc.text(v||"",lm+55,y); y+=5.5;
+  });
+  y+=2; ln(false);
+
+  row("","EURO",11,true); y+=1;
+  data.items.forEach(it => row(it.label, "€"+it.amount.toFixed(2)));
+  y+=2; ln(false);
+
+  row("", data.sub.toFixed(2));
+  row(data.vatPct+"% VAT", data.vatAmt.toFixed(2));
+  row("Sub Total", (data.sub+data.vatAmt).toFixed(2));
+  y+=1; ln(true);
+  row("Total", data.total.toFixed(2), 14, true);
+
+  doc.save("Invoice_"+(data.regNo||"draft")+"_"+data.date.replace(/\//g,"-")+".pdf");
+}
+
+// ══════════════════════════════════════════
+// INSURANCE PRESETS
+// ══════════════════════════════════════════
+const INSURANCES = {
+  thomas_smith: {name:"Thomas Smith Insurance", lines:["Polidano Group Buildings, Level 3,","Triq Hal Farrug,","Luqa LQA 3078,","Malta"]},
+  gasanmamo: {name:"GasanMamo Insurance", lines:["GasanMamo Insurance Ltd,","Msida Road,","Gzira GZR 1400,","Malta"]},
+  mapfre: {name:"Mapfre Middlesea", lines:["Mapfre Middlesea p.l.c.,","Middle Sea House, Floriana,","FRN 1442,","Malta"]},
+  atlas: {name:"Atlas Insurance", lines:["Atlas Insurance PCC Limited,","48-50 Ta' Xbiex Seafront,","Ta' Xbiex XBX 1021,","Malta"]},
+  custom: {name:"", lines:["","","",""]},
+};
+
+const GARAGE = {
+  name:"NAZARENO MUSCAT", garage:"MANAKKU GARAGE",
+  street:"TRIQ IL-MITJAR TA'QALI", locality:"L/O MOSTA, MOSTA",
+  mobile:"79045977", vat:"MT20491812", email:"noir_26@hotmail.com"
+};
+
+// ══════════════════════════════════════════
+// APP STATE & RENDERING
+// ══════════════════════════════════════════
+const state = {
+  step: "home", invoices: loadInvoices(),
+  // form
+  claimNo:"", assessor:"", owner:"", vehicle:"", regNo:"",
+  panelOn:true, panelAmt:0, paintOn:true, paintAmt:0, matOn:true, matAmt:0,
+  extras: [],
+  insKey:"thomas_smith", customIns:{name:"",lines:["","","",""]},
+  ownerVatReg:false, ownerVatNo:"",
+  editId:null, parsing:false, parseErr:"",
+  previewData:null, downloading:false,
+};
+
+function set(updates) { Object.assign(state, updates); render(); }
+function persist() { saveInvoices(state.invoices); }
+
+function resetForm() {
+  Object.assign(state, {
+    claimNo:"",assessor:"",owner:"",vehicle:"",regNo:"",
+    panelOn:true,panelAmt:0,paintOn:true,paintAmt:0,matOn:true,matAmt:0,
+    extras:[],insKey:"thomas_smith",customIns:{name:"",lines:["","","",""]},
+    ownerVatReg:false,ownerVatNo:"",editId:null,parseErr:""
+  });
+}
+
+function getItems() {
+  const items = [];
+  if (state.panelOn && state.panelAmt > 0) items.push({label:"Panel Works", amount:state.panelAmt});
+  if (state.paintOn && state.paintAmt > 0) items.push({label:"Paint Works", amount:state.paintAmt});
+  if (state.matOn && state.matAmt > 0) items.push({label:"Spray Material", amount:state.matAmt});
+  state.extras.forEach(ex => { if(ex.label && ex.amount>0) items.push({label:ex.label, amount:ex.amount}); });
+  return items;
+}
+
+function calcTotals() {
+  const items = getItems();
+  const sub = items.reduce((s,x) => s + x.amount, 0);
+  const vatPct = state.ownerVatReg ? 0 : 18;
+  const vatAmt = sub * (vatPct / 100);
+  return {items, sub, vatPct, vatAmt, total: sub + vatAmt};
+}
+
+function getIns() { return state.insKey === "custom" ? state.customIns : INSURANCES[state.insKey]; }
+
+function buildData() {
+  const {items,sub,vatPct,vatAmt,total} = calcTotals();
+  const ins = getIns();
+  return { id: state.editId || Date.now(), date: new Date().toLocaleDateString("en-GB"),
+    claimNo:state.claimNo, assessor:state.assessor, owner:state.owner,
+    vehicle:state.vehicle, regNo:state.regNo,
+    insurance:{name:ins.name, lines:[...ins.lines]},
+    ownerVatReg:state.ownerVatReg, ownerVatNo:state.ownerVatNo,
+    items, sub, vatPct, vatAmt, total };
+}
+
+// ── Event handlers ──
+async function handleFile(e) {
+  const f = e.target.files?.[0]; if(!f) return;
+  set({parsing:true, parseErr:""});
+  try {
+    const txt = await pdfToText(f);
+    const p = parseReport(txt);
+    set({
+      step:"build", parsing:false,
+      claimNo:p.claimNo, assessor:p.assessor, owner:p.owner,
+      vehicle:p.vehicle, regNo:p.regNo,
+      panelOn:true, panelAmt:p.panelMech,
+      paintOn:true, paintAmt:p.paintwork,
+      matOn:true, matAmt:p.paintMat,
+      extras:[],
+      insKey: p.insuranceKey || "thomas_smith",
+      ownerVatReg:false, ownerVatNo:""
+    });
+  } catch(err) { set({parsing:false, parseErr:err.message||"Failed"}); }
+  e.target.value = "";
+}
+
+function saveInv() {
+  const d = buildData();
+  if (state.editId) state.invoices = state.invoices.map(x => x.id===state.editId ? d : x);
+  else state.invoices.unshift(d);
+  persist(); resetForm(); set({step:"home"});
+}
+
+function delInv(id) { state.invoices = state.invoices.filter(x => x.id!==id); persist(); render(); }
+function openPreview(d) { set({previewData: d || buildData(), step:"preview"}); }
+function goHome() { resetForm(); set({step:"home"}); }
+
+function doPrint(data) {
+  const w = window.open("","_blank");
+  const html = document.querySelector(".paper")?.innerHTML;
+  if (!html) return;
+  w.document.write(`<!DOCTYPE html><html><head><title>Invoice ${data.regNo||""}</title><style>body{margin:0;padding:24px;font-family:'Times New Roman',serif;font-size:13px;color:#111}hr{border:none}table{width:100%;border-collapse:collapse}td{padding:4px 0}.courier{font-family:'Courier New',monospace}.right{text-align:right}.thick{border-top:2px solid #222}.thin{border-top:1px solid #CCC}@media print{body{padding:12px}}</style></head><body>${html}</body></html>`);
+  w.document.close(); setTimeout(()=>w.print(),350);
+}
+
+function doDL(data) { downloadPDF(data, GARAGE); }
+
+// ══════════════════════════════════════════
+// RENDER
+// ══════════════════════════════════════════
+function h(tag, attrs, ...children) {
+  const el = document.createElement(tag);
+  if (attrs) Object.entries(attrs).forEach(([k,v]) => {
+    if (k === "style" && typeof v === "object") Object.assign(el.style, v);
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2).toLowerCase(), v);
+    else if (k === "className") el.className = v;
+    else if (k === "checked") el.checked = v;
+    else if (k === "disabled") el.disabled = v;
+    else if (k === "value") el.value = v;
+    else if (k === "type") el.type = v;
+    else if (k === "placeholder") el.placeholder = v;
+    else if (k === "accept") el.accept = v;
+    else if (k === "step") el.step = v;
+    else if (k === "innerHTML") el.innerHTML = v;
+    else el.setAttribute(k, v);
+  });
+  children.flat(Infinity).forEach(c => {
+    if (c == null || c === false) return;
+    if (typeof c === "string" || typeof c === "number") el.appendChild(document.createTextNode(c));
+    else if (c instanceof Node) el.appendChild(c);
+  });
+  return el;
+}
+
+function render() {
+  const app = document.getElementById("app");
+  app.innerHTML = "";
+
+  // Header
+  const titleMap = {home:"Invoices",upload:"Upload Report",build:"Build Invoice",preview:"Preview"};
+  const hdr = h("header", {className:"hdr"},
+    h("div",{},
+      h("div",{className:"hdr-brand"},"Manakku Garage"),
+      h("div",{className:"hdr-title"}, titleMap[state.step]||"Invoices")
+    ),
+    h("div",{className:"flex gap8"},
+      state.step !== "home" ? h("button",{className:"btn-ghost",onClick:goHome},"← Back") : null,
+      state.step === "home" ? h("button",{className:"btn-accent",onClick:()=>set({step:"upload"})},"+  New Invoice") : null,
+    )
+  );
+  app.appendChild(hdr);
+
+  // ═══ HOME ═══
+  if (state.step === "home") {
+    const page = h("div",{className:"page fade"});
+    if (state.invoices.length === 0) {
+      page.appendChild(h("div",{className:"empty"},
+        h("div",{className:"icon"},"🧾"),
+        h("div",{style:{fontSize:"16px",fontWeight:600,color:"#CCC",marginBottom:"4px"}},"No invoices yet"),
+        h("div",{style:{fontSize:"13px",color:"#666"}},"Upload an Audatex survey report to get started")
+      ));
+    } else {
+      const grid = h("div",{className:"flex col gap10"});
+      state.invoices.forEach(inv => {
+        const card = h("div",{className:"card fade"},
+          h("div",{className:"flex between", style:{marginBottom:"10px"}},
+            h("div",{style:{minWidth:0,flex:1}},
+              h("div",{style:{fontWeight:600,fontSize:"15px",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}, inv.owner||"—"),
+              h("div",{style:{fontSize:"12px",color:"var(--dim)"}}, inv.vehicle+" · ", h("span",{style:{fontFamily:"var(--mono)"}},inv.regNo))
+            ),
+            h("div",{style:{fontFamily:"var(--mono)",fontWeight:700,fontSize:"17px",color:"var(--accent)",whiteSpace:"nowrap",marginLeft:"12px"}},"€"+inv.total.toFixed(2))
+          ),
+          h("div",{className:"flex between center wrap gap6"},
+            h("div",{style:{fontSize:"11px",color:"#555"}}, inv.date+" · "+inv.claimNo),
+            h("div",{className:"flex gap6"},
+              h("button",{className:"pill",onClick:()=>openPreview(inv)},"View"),
+              h("button",{className:"pill",onClick:()=>doDL(inv)},"PDF"),
+              h("button",{className:"pill danger",onClick:()=>delInv(inv.id)},"Delete"),
+            )
+          )
+        );
+        grid.appendChild(card);
+      });
+      page.appendChild(grid);
+    }
+    app.appendChild(page);
+  }
+
+  // ═══ UPLOAD ═══
+  if (state.step === "upload") {
+    const fileInput = h("input",{type:"file",accept:".pdf",style:{display:"none"},onChange:handleFile});
+    const page = h("div",{className:"page fade"},
+      h("div",{className:"upload-box fade"},
+        h("div",{style:{fontSize:"48px",marginBottom:"16px",opacity:0.3}},"📄"),
+        h("div",{style:{fontSize:"17px",fontWeight:700,color:"var(--text)",marginBottom:"6px"}},"Upload Audatex Survey Report"),
+        h("div",{style:{fontSize:"13px",color:"var(--dim)",marginBottom:"24px",maxWidth:"320px",margin:"0 auto 24px",lineHeight:"1.5"}},
+          "Upload the PDF report the insurance sends you. We'll extract the claim details and amounts automatically."),
+        fileInput,
+        h("button",{className:"btn-accent",disabled:state.parsing,
+          style:{padding:"14px 36px",fontSize:"15px"},
+          onClick:()=>fileInput.click()}, state.parsing ? "⏳ Reading PDF..." : "Choose PDF File"),
+        state.parseErr ? h("div",{style:{marginTop:"16px",color:"var(--danger)",fontSize:"13px"}},"✗ "+state.parseErr) : null
+      )
+    );
+    app.appendChild(page);
+  }
+
+  // ═══ BUILD ═══
+  if (state.step === "build") {
+    const page = h("div",{className:"page"});
+
+    // Claim details (editable)
+    const sec1 = mkSection("Claim Details — Edit if needed");
+    [["Claim No.","claimNo"],["Assessor / Surveyor","assessor"],["Owner Name","owner"],["Vehicle","vehicle"],["Reg. No.","regNo"]].forEach(([lbl,key]) => {
+      sec1.body.appendChild(mkField(lbl, state[key], v => { state[key]=v; }));
+    });
+    page.appendChild(sec1.el);
+
+    // Amounts
+    const sec2 = mkSection("Select Items to Invoice");
+    sec2.body.appendChild(mkAmountRow("Panel Works","Total Panel/Mechanical","panelOn","panelAmt"));
+    sec2.body.appendChild(mkAmountRow("Paint Works","Total Paintwork","paintOn","paintAmt"));
+    sec2.body.appendChild(mkAmountRow("Spray Material","Total Paint/Material Costs","matOn","matAmt"));
+
+    state.extras.forEach((ex,i) => {
+      const row = h("div",{className:"flex gap8 center",style:{marginTop:"10px"}},
+        h("input",{className:"inp",value:ex.label,placeholder:"Description",style:{flex:1},
+          onInput:e=>{state.extras[i].label=e.target.value;}}),
+        mkEuroInput(ex.amount, v=>{state.extras[i].amount=v;}),
+        h("button",{style:{background:"none",border:"none",color:"#666",cursor:"pointer",fontSize:"18px",padding:"4px"},
+          onClick:()=>{state.extras.splice(i,1);render();}}, "✕")
+      );
+      sec2.body.appendChild(row);
+    });
+    sec2.body.appendChild(h("button",{className:"add-btn",onClick:()=>{state.extras.push({label:"",amount:0});render();}},"+  Add Extra Line"));
+    page.appendChild(sec2.el);
+
+    // Insurance
+    const sec3 = mkSection("Insurance Company");
+    const tagWrap = h("div",{className:"flex wrap gap6",style:{marginBottom:"14px"}});
+    Object.entries(INSURANCES).forEach(([key,val]) => {
+      tagWrap.appendChild(h("button",{
+        className: "tag" + (state.insKey===key?" active":""),
+        onClick:()=>set({insKey:key})
+      }, key==="custom"?"Custom":val.name));
+    });
+    sec3.body.appendChild(tagWrap);
+
+    if (state.insKey === "custom") {
+      sec3.body.appendChild(h("input",{className:"inp",value:state.customIns.name,placeholder:"Company name",
+        style:{marginBottom:"6px"},onInput:e=>{state.customIns.name=e.target.value;}}));
+      state.customIns.lines.forEach((l,i) => {
+        sec3.body.appendChild(h("input",{className:"inp",value:l,placeholder:"Address line "+(i+1),
+          style:{marginBottom:"4px"},onInput:e=>{state.customIns.lines[i]=e.target.value;}}));
+      });
+    } else {
+      const ins = INSURANCES[state.insKey];
+      const preview = h("div",{style:{fontSize:"13px",color:"var(--dim)",lineHeight:"1.7"}},
+        h("div",{style:{fontWeight:600,color:"#CCC"}},ins.name),
+        ...ins.lines.map(l => h("div",{},l))
+      );
+      sec3.body.appendChild(preview);
+    }
+    page.appendChild(sec3.el);
+
+    // VAT
+    const sec4 = mkSection("Owner VAT Status");
+    const toggleRow = h("div",{className:"flex center gap10"});
+    const tBtn = h("button",{className:"toggle",style:{background:state.ownerVatReg?"var(--accent)":"var(--border)"},
+      onClick:()=>set({ownerVatReg:!state.ownerVatReg})},
+      h("div",{className:"knob",style:{left:state.ownerVatReg?"23px":"3px"}})
+    );
+    toggleRow.appendChild(tBtn);
+    toggleRow.appendChild(h("span",{style:{fontSize:"13px",color:"var(--dim)"}},
+      state.ownerVatReg ? "VAT Registered — 0% VAT" : "Not VAT Registered — 18% VAT applies"));
+    sec4.body.appendChild(toggleRow);
+    if (state.ownerVatReg) {
+      sec4.body.appendChild(h("input",{className:"inp",value:state.ownerVatNo,placeholder:"Owner's VAT Number",
+        style:{marginTop:"10px"},onInput:e=>{state.ownerVatNo=e.target.value;}}));
+    }
+    page.appendChild(sec4.el);
+
+    // Live totals
+    const {items,sub,vatPct,vatAmt,total} = calcTotals();
+    const totCard = h("div",{className:"card mb18"});
+    items.forEach(it => {
+      totCard.appendChild(h("div",{className:"t-row"},
+        h("span",{className:"dim"},it.label), h("span",{className:"mono"},"€"+it.amount.toFixed(2))));
+    });
+    if (!items.length) totCard.appendChild(h("div",{style:{textAlign:"center",padding:"8px",color:"#666",fontSize:"13px"}},"No items selected"));
+    totCard.appendChild(h("div",{style:{borderTop:"1px solid var(--border)",margin:"8px 0"}}));
+    totCard.appendChild(h("div",{className:"t-row"},h("span",{className:"dim"},"Subtotal"),h("span",{className:"mono",style:{fontWeight:600}},"€"+sub.toFixed(2))));
+    totCard.appendChild(h("div",{className:"t-row"},h("span",{className:"dim"},"VAT ("+vatPct+"%)"),h("span",{className:"mono"},"€"+vatAmt.toFixed(2))));
+    totCard.appendChild(h("div",{style:{borderTop:"2px solid var(--accent)",margin:"10px 0"}}));
+    totCard.appendChild(h("div",{className:"flex between center"},
+      h("span",{style:{fontWeight:700,fontSize:"16px"}},"Total"),
+      h("span",{style:{fontFamily:"var(--mono)",fontWeight:700,fontSize:"24px",color:"var(--accent)"}},"€"+total.toFixed(2))
+    ));
+    page.appendChild(totCard);
+
+    // Buttons
+    page.appendChild(h("div",{className:"flex gap10 mb50"},
+      h("button",{className:"btn-ghost",style:{flex:1,padding:"14px",fontSize:"14px"},onClick:()=>openPreview(null)},"Preview"),
+      h("button",{className:"btn-accent",style:{flex:1,padding:"14px",fontSize:"14px"},onClick:saveInv}, state.editId?"Update":"Save Invoice")
+    ));
+    app.appendChild(page);
+  }
+
+  // ═══ PREVIEW ═══
+  if (state.step === "preview" && state.previewData) {
+    const d = state.previewData;
+    const page = h("div",{className:"page"});
+
+    const paper = h("div",{className:"paper fade"});
+    paper.innerHTML = `
+      <div style="text-align:center;margin-bottom:20px">
+        <div style="font-weight:700;font-size:17px;text-transform:uppercase;letter-spacing:1.5px">${GARAGE.name}</div>
+        <div style="font-weight:700;font-size:15px">${GARAGE.garage}</div>
+        <div style="font-size:12px;color:#555">${GARAGE.street}</div>
+        <div style="font-size:12px;color:#555">${GARAGE.locality}</div>
+        <div style="font-size:11px;color:#777;margin-top:6px">Mobile No: ${GARAGE.mobile} &nbsp;&nbsp;|&nbsp;&nbsp; VAT NO: ${GARAGE.vat}</div>
+        <div style="font-size:11px;color:#777">E-mail: ${GARAGE.email}</div>
+      </div>
+      <hr class="thick">
+      <div style="margin-bottom:20px;font-size:13px">
+        <div style="font-weight:700">${d.insurance.name}</div>
+        ${d.insurance.lines.map(l=>"<div>"+l+"</div>").join("")}
+      </div>
+      <table style="margin-bottom:18px;font-size:13px">
+        <tr><td style="font-weight:600;width:45%;padding:4px 10px 4px 0">Owners Name</td><td>${d.owner}</td></tr>
+        <tr><td style="font-weight:600;padding:4px 10px 4px 0">Vehicle Details</td><td>${d.vehicle}</td></tr>
+        <tr><td style="font-weight:600;padding:4px 10px 4px 0">Reg. No.</td><td>${d.regNo}</td></tr>
+        <tr><td style="font-weight:600;padding:4px 10px 4px 0">Inspecting Engineer</td><td>${d.assessor}</td></tr>
+        <tr><td style="font-weight:600;padding:4px 10px 4px 0">Claim No.</td><td>${d.claimNo}</td></tr>
+        <tr><td style="font-weight:600;padding:4px 10px 4px 0">Is owner VAT registered</td><td>${d.ownerVatReg ? "VAT NO. "+(d.ownerVatNo||"") : "NON"}</td></tr>
+      </table>
+      <hr class="thin">
+      <table style="font-size:13px">
+        <thead><tr style="border-bottom:1px solid #BBB"><th style="text-align:left;padding:6px 0;font-weight:700"></th><th style="text-align:right;padding:6px 0;font-weight:700">EURO</th></tr></thead>
+        <tbody>
+          ${d.items.map(it=>`<tr><td style="padding:4px 0">${it.label}</td><td class="right courier" style="padding:4px 0">${it.amount.toFixed(2)}</td></tr>`).join("")}
+        </tbody>
+      </table>
+      <hr class="thin">
+      <table style="font-size:13px">
+        <tr><td></td><td class="right courier">${d.sub.toFixed(2)}</td></tr>
+        <tr><td>${d.vatPct}% VAT</td><td class="right courier">${d.vatAmt.toFixed(2)}</td></tr>
+        <tr><td>Sub Total</td><td class="right courier">${(d.sub+d.vatAmt).toFixed(2)}</td></tr>
+        <tr style="border-top:2px solid #222"><td style="padding:8px 0;font-weight:700;font-size:15px">Total</td><td class="right courier" style="padding:8px 0;font-weight:700;font-size:15px">${d.total.toFixed(2)}</td></tr>
+      </table>
+    `;
+    page.appendChild(paper);
+
+    page.appendChild(h("div",{className:"flex gap10 mt14 mb50"},
+      h("button",{className:"btn-accent",style:{flex:1,padding:"14px",fontSize:"15px"},onClick:()=>doDL(d)},"⬇  Download PDF"),
+      h("button",{className:"btn-ghost",style:{flex:1,padding:"14px",fontSize:"15px"},onClick:()=>doPrint(d)},"🖨  Print")
+    ));
+    app.appendChild(page);
+  }
+}
+
+// ── Helpers ──
+function mkSection(title) {
+  const el = h("div",{className:"section fade"});
+  el.appendChild(h("div",{className:"section-title"},title));
+  const body = h("div",{className:"section-body"});
+  el.appendChild(body);
+  return {el, body};
+}
+
+function mkField(label, value, onChange) {
+  const wrap = h("div",{className:"field"});
+  wrap.appendChild(h("div",{className:"field-label"},label));
+  wrap.appendChild(h("input",{className:"inp",value:value||"",onInput:e=>onChange(e.target.value)}));
+  return wrap;
+}
+
+function mkAmountRow(label, sub, onKey, amtKey) {
+  const row = h("div",{className:"amt-row"},
+    h("input",{type:"checkbox",checked:state[onKey],onChange:()=>{state[onKey]=!state[onKey];render();}}),
+    h("div",{style:{flex:1,minWidth:0}},
+      h("div",{style:{fontWeight:600,fontSize:"14px"}},label),
+      h("div",{style:{fontSize:"11px",color:"var(--dim)"}},sub)
+    ),
+    mkEuroInput(state[amtKey], v=>{state[amtKey]=v;}, !state[onKey])
+  );
+  return row;
+}
+
+function mkEuroInput(value, onChange, disabled) {
+  const wrap = h("div",{className:"euro-wrap"});
+  wrap.appendChild(h("span",{className:"sign"},"€"));
+  wrap.appendChild(h("input",{type:"number",step:"0.01",className:"inp",value:value||"",
+    placeholder:"0.00",disabled:!!disabled,
+    style:{width:"100%",paddingLeft:"24px",textAlign:"right",opacity:disabled?0.3:1},
+    onInput:e=>onChange(parseFloat(e.target.value)||0)}));
+  return wrap;
+}
+
+// Initial render
+render();
+</script>
+</body>
+</html>
